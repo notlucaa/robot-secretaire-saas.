@@ -138,9 +138,9 @@ p.subtitle {
     border: 1px solid rgba(255, 255, 255, 0.1);
     background: rgba(30, 41, 59, 0.5);
     padding: 1rem;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     /* Safari support */
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
 }
 
 .hero-image img {

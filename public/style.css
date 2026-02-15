@@ -229,12 +229,17 @@ body {
 .avatar {
     width: 40px;
     height: 40px;
-    background: var(--primary);
+    min-width: 40px;
+    /* Empêche l'écrasement */
+    background-color: var(--primary);
     color: white;
     border-radius: 50%;
-    display: grid;
-    place-items: center;
-    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    flex-shrink: 0;
+    /* Garde la forme ronde même si le texte est long */
 }
 
 .user-details {

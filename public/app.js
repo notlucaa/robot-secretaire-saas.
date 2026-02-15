@@ -256,7 +256,8 @@ async function loadClientsIntoSelect() {
 }
 
 // --- 4. Navigation & Fonctions UX ---
-window.switchTab = function (tabName) {
+// --- 4. Navigation & Fonctions UX ---
+function switchTab(tabName) {
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
     document.getElementById(`nav-${tabName}`).classList.add('active');
 
@@ -265,8 +266,14 @@ window.switchTab = function (tabName) {
 
     if (tabName === 'history') loadHistory();
     if (tabName === 'clients') loadClients();
-    if (tabName === 'settings') loadSettings(); // On ajoute ça ici pour être propre
+    if (tabName === 'settings') loadSettings();
 };
+
+// Attacher les événements proprement (CSP Friendly)
+document.getElementById('nav-dashboard').addEventListener('click', () => switchTab('dashboard'));
+document.getElementById('nav-history').addEventListener('click', () => switchTab('history'));
+document.getElementById('nav-clients').addEventListener('click', () => switchTab('clients'));
+document.getElementById('nav-settings').addEventListener('click', () => switchTab('settings'));
 
 window.filterTable = function () {
     const activeView = document.querySelector('.section-view.active').id;

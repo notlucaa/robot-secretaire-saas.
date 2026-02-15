@@ -10,7 +10,18 @@ require('dotenv').config();
 const app = express();
 
 // --- SECURITE 1 : Protection des en-têtes HTTP (Helmet) ---
-app.use(helmet());
+app.use(helmet({
+    contentSecurityPolicy: {
+        directives: {
+            defaultSrc: ["'self'"],
+            scriptSrc: ["'self'", "'unsafe-inline'", "https://unpkg.com", "https://cdn.jsdelivr.net"],
+            connectSrc: ["'self'", "https://*.supabase.co", "https://*.supabase.in", "https://cdn.jsdelivr.net"],
+            imgSrc: ["'self'", "data:", "https://placehold.co"], // Autorise les images Placeholder
+            styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "*"],
+            fontSrc: ["'self'", "https://fonts.gstatic.com", "https://cdn.jsdelivr.net"],
+        },
+    },
+}));
 
 // --- SECURITE 2 : Limitation du débit (Rate Limiting) ---
 // Bloque les IP qui font plus de 100 requêtes en 15 minutes
