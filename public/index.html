@@ -9,6 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Icônes (Phosphor Icons pour un look pro) -->
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 
 <body>
@@ -41,11 +42,14 @@
 
             <div class="sidebar-footer">
                 <div class="user-info">
-                    <div class="avatar">L</div>
+                    <div class="avatar">U</div>
                     <div class="user-details">
-                        <span class="name">Luca</span>
-                        <span class="role">Admin</span>
+                        <span class="name">Utilisateur</span>
+                        <span class="role">Chargement...</span>
                     </div>
+                    <button id="btn-logout" class="btn-logout" title="Déconnexion">
+                        <i class="ph ph-sign-out"></i>
+                    </button>
                 </div>
             </div>
         </aside>
@@ -326,6 +330,7 @@
         </main>
     </div>
 
+    <div class="toast-container" id="toast-container"></div>
     <script src="app.js"></script>
 </body>
 

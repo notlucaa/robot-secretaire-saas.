@@ -1,4 +1,74 @@
-const API_URL = '';
+// app.js - Version Sécurisée avec Authentification (Multi-Tenant)
+
+// --- 0. AUTHENTIFICATION & CONFIGURATION ---
+// IMPORTANT: On renomme la variable pour éviter le conflit avec le script global de Supabase
+let mySupabaseClient = null;
+let userSession = null;
+
+// Initialisation de l'application
+document.addEventListener('DOMContentLoaded', async () => {
+
+    // 1. Récupérer la config du serveur
+    try {
+        const configRes = await fetch('/api/config');
+        if (!configRes.ok) throw new Error("Erreur config");
+        const config = await configRes.json();
+
+        // 2. Init Supabase
+        mySupabaseClient = window.supabase.createClient(config.url, config.key);
+
+        // 3. Vérifier la session
+        const { data: { session } } = await mySupabaseClient.auth.getSession();
+
+        if (!session) {
+            // Pas connecté ? -> Dehors !
+            window.location.href = '/login.html';
+            return;
+        }
+
+        userSession = session;
+        console.log("Connecté en tant que :", userSession.user.email);
+
+        // Afficher l'email dans la sidebar
+        document.querySelector('.user-details .name').textContent = "Utilisateur";
+        document.querySelector('.user-details .role').textContent = userSession.user.email;
+
+        // 4. Lancer l'appli normalement
+        initTheme();
+        loadClientsIntoSelect();
+        loadRetards();
+
+        // 5. Gestionnaire Déconnexion
+        const btnLogout = document.getElementById('btn-logout'); // On va devoir l'ajouter au HTML
+        if (btnLogout) {
+            btnLogout.addEventListener('click', async () => {
+                await mySupabaseClient.auth.signOut();
+                window.location.href = '/login.html';
+            });
+        }
+
+    } catch (e) {
+        console.error("Erreur critique auth:", e);
+        document.body.innerHTML = "<h1>Erreur chargement application. Vérifiez la console.</h1>";
+    }
+});
+
+// --- HELPER : Appel Sécurisé (AJOUTE LE TOKEN) ---
+async function authenticatedFetch(url, options = {}) {
+    if (!userSession) return null;
+
+    const headers = options.headers || {};
+    // On ajoute le token JWT
+    headers['Authorization'] = `Bearer ${userSession.access_token}`;
+
+    // On fusionne tout
+    const newOptions = { ...options, headers };
+
+    return fetch(url, newOptions);
+}
+
+
+// --- RESTE DU CODE (ADAPTÉ) ---
 
 // DOM Elements
 const tableBody = document.querySelector('#table-retards tbody');
@@ -10,7 +80,6 @@ const btnThemeToggle = document.getElementById('theme-toggle');
 
 // --- 0. Gestion du Thème (Sombre / Clair) ---
 function initTheme() {
-    // Vérifie si un thème est sauvegardé ou si l'utilisateur préfère le mode sombre
     const savedTheme = localStorage.getItem('theme');
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
 
@@ -30,7 +99,6 @@ btnThemeToggle.addEventListener('click', () => {
     document.documentElement.setAttribute('data-theme', newTheme);
     localStorage.setItem('theme', newTheme);
 
-    // Change l'icône (Phosphor Icons)
     const icon = btnThemeToggle.querySelector('i');
     if (newTheme === 'dark') {
         icon.classList.replace('ph-moon', 'ph-sun');
@@ -39,9 +107,6 @@ btnThemeToggle.addEventListener('click', () => {
     }
 });
 
-// Initialiser le thème au chargement
-initTheme();
-// Helper pour l'initTheme aussi
 function updateThemeIcon(theme) {
     const icon = btnThemeToggle.querySelector('i');
     if (theme === 'dark') {
@@ -56,28 +121,26 @@ async function loadRetards() {
     tableBody.innerHTML = '<tr class="empty-message"><td colspan="5">Chargement...</td></tr>';
 
     try {
-        const response = await fetch('/retards');
+        // [MODIF] Utilisation de authenticatedFetch
+        const response = await authenticatedFetch('/retards');
         const data = await response.json();
         const factures = data.mauvais_payeurs || [];
 
         countElement.textContent = factures.length;
 
-        // Calcul du montant total
         const totalAmount = factures.reduce((acc, curr) => acc + (parseFloat(curr.montant) || 0), 0);
         document.getElementById('total-amount').textContent = totalAmount.toLocaleString('fr-FR') + ' €';
 
         tableBody.innerHTML = '';
         if (factures.length === 0) {
             tableBody.innerHTML = '<tr class="empty-message"><td colspan="5">Tout est calme... Aucun retard ! 🎉</td></tr>';
-            // Reset stats
             document.getElementById('total-amount').textContent = '0 €';
             return;
         }
 
         factures.forEach(f => {
             const dateLimite = new Date(f.date_limite).toLocaleDateString('fr-FR');
-            const today = new Date();
-            const diffTime = Math.abs(today - new Date(f.date_limite));
+            const diffTime = Math.abs(new Date() - new Date(f.date_limite));
             const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
             let statusBadge = '<span class="tag tag-warning">Retard léger</span>';
@@ -102,7 +165,7 @@ async function loadRetards() {
 
     } catch (error) {
         console.error("Erreur chargement:", error);
-        tableBody.innerHTML = '<tr class="empty-message"><td colspan="5" style="color:var(--tag-text-danger)">Erreur de connexion au serveur.</td></tr>';
+        tableBody.innerHTML = '<tr class="empty-message"><td colspan="5" style="color:var(--tag-text-danger)">Erreur de connexion (ou session expirée).</td></tr>';
     }
 }
 
@@ -113,17 +176,17 @@ btnRunRobot.addEventListener('click', async () => {
     btnRunRobot.disabled = true;
 
     try {
-        const res = await fetch('/run-robot', { method: 'POST' });
+        // [MODIF] Authenticated
+        const res = await authenticatedFetch('/run-robot', { method: 'POST' });
         const data = await res.json();
 
-        // Petit délai pour simuler le travail et voir l'animation
         setTimeout(() => {
-            alert("🤖 Rapport du robot : \n" + (data.message || "Terminé !"));
+            showToast("🤖 " + (data.message || "Terminé !"), 'success');
             loadRetards();
         }, 500);
 
     } catch (error) {
-        alert("Erreur lors du lancement du robot.");
+        showToast("Erreur lors du lancement du robot.", 'error');
     } finally {
         setTimeout(() => {
             btnRunRobot.textContent = originalText;
@@ -136,39 +199,37 @@ btnRunRobot.addEventListener('click', async () => {
 formFacture.addEventListener('submit', async (e) => {
     e.preventDefault();
 
-    // On récupère l'ID depuis le SELECT maintenant
     const client_id = document.getElementById('select-client').value;
     const montant = document.getElementById('input-montant').value;
     const date_limite = document.getElementById('input-date').value;
 
     try {
-        const res = await fetch('/facture', {
+        // [MODIF] Authenticated
+        const res = await authenticatedFetch('/facture', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ client_id, montant, date_limite })
         });
 
         if (res.ok) {
-            // Effet visuel de succès
             const btn = formFacture.querySelector('button');
             const originalContent = btn.innerHTML;
             btn.innerHTML = "✅ Ajouté !";
-            btn.style.background = "var(--success)"; // Assure-toi que cette variable existe ou utilise une couleur
+            btn.style.background = "var(--success)";
 
             setTimeout(() => {
                 btn.innerHTML = originalContent;
-                btn.style.background = ""; // Reset
+                btn.style.background = "";
             }, 2000);
 
             formFacture.reset();
-            // Recharger le select pour remettre l'option par défaut proprement si besoin, ou juste loadRetards
             loadRetards();
         } else {
-            alert("Erreur lors de l'ajout.");
+            showToast("Erreur lors de l'ajout.", 'error');
         }
     } catch (error) {
         console.error(error);
-        alert("Erreur réseau.");
+        showToast("Erreur réseau.", 'error');
     }
 });
 
@@ -176,10 +237,10 @@ formFacture.addEventListener('submit', async (e) => {
 async function loadClientsIntoSelect() {
     const select = document.getElementById('select-client');
     try {
-        const res = await fetch('/clients');
+        // [MODIF] Authenticated
+        const res = await authenticatedFetch('/clients');
         const clients = await res.json();
 
-        // Garder l'option par défaut
         select.innerHTML = '<option value="" disabled selected>Choisir un client...</option>';
 
         clients.forEach(c => {
@@ -195,25 +256,19 @@ async function loadClientsIntoSelect() {
 }
 
 // --- 4. Navigation & Fonctions UX ---
-
-// Navigation entre les onglets
 window.switchTab = function (tabName) {
-    // 1. Gérer les classes active du menu
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
     document.getElementById(`nav-${tabName}`).classList.add('active');
 
-    // 2. Gérer l'affichage des sections
     document.querySelectorAll('.section-view').forEach(el => el.classList.remove('active'));
     document.getElementById(`view-${tabName}`).classList.add('active');
 
-    // 3. Charger les données si besoin
     if (tabName === 'history') loadHistory();
     if (tabName === 'clients') loadClients();
+    if (tabName === 'settings') loadSettings(); // On ajoute ça ici pour être propre
 };
 
-// Recherche / Filtre (Dashboard)
 window.filterTable = function () {
-    // Détecte quelle table filtrer selon la vue active
     const activeView = document.querySelector('.section-view.active').id;
     const query = document.getElementById('search-input').value.toLowerCase();
 
@@ -227,14 +282,12 @@ window.filterTable = function () {
     });
 };
 
-// Notification Toggle
 document.getElementById('btn-notif').addEventListener('click', (e) => {
     e.stopPropagation();
     const dropdown = document.getElementById('notif-dropdown');
     dropdown.classList.toggle('active');
 });
 
-// Fermer le dropdown si on clique ailleurs
 document.addEventListener('click', () => {
     document.getElementById('notif-dropdown').classList.remove('active');
 });
@@ -245,7 +298,8 @@ async function loadHistory() {
     tbody.innerHTML = '<tr><td colspan="4">Chargement...</td></tr>';
 
     try {
-        const res = await fetch('/historique');
+        // [MODIF] Authenticated
+        const res = await authenticatedFetch('/historique');
         const data = await res.json();
 
         if (!data.historique || data.historique.length === 0) {
@@ -268,7 +322,6 @@ async function loadHistory() {
                 </tr>
             `;
         });
-
     } catch (e) {
         console.error(e);
         tbody.innerHTML = '<tr><td colspan="4" style="color:red">Erreur chargement</td></tr>';
@@ -281,7 +334,8 @@ async function loadClients() {
     tbody.innerHTML = '<tr><td colspan="4">Chargement...</td></tr>';
 
     try {
-        const res = await fetch('/clients');
+        // [MODIF] Authenticated
+        const res = await authenticatedFetch('/clients');
         const data = await res.json();
 
         if (!data || data.length === 0) {
@@ -304,7 +358,6 @@ async function loadClients() {
         console.error(e);
         tbody.innerHTML = '<tr><td colspan="4" style="color:red">Erreur chargement</td></tr>';
     }
-
 }
 
 // --- 7. Gestion du formulaire "Nouveau Client" ---
@@ -321,20 +374,20 @@ if (formClient) {
             btn.disabled = true;
             btn.innerHTML = '<i class="ph ph-spinner ph-spin"></i> Création...';
 
-            const res = await fetch('/clients', {
+            // [MODIF] Authenticated
+            const res = await authenticatedFetch('/clients', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ nom, email })
             });
 
             if (res.ok) {
-                // Succès visuel
                 btn.innerHTML = '✅ Client Créé !';
                 btn.style.background = 'var(--accent-success)';
 
                 formClient.reset();
-                loadClients(); // Rafraîchir la liste affichée
-                loadClientsIntoSelect(); // Rafraîchir le select du dashboard
+                loadClients();
+                loadClientsIntoSelect();
 
                 setTimeout(() => {
                     btn.innerHTML = originalText;
@@ -342,13 +395,13 @@ if (formClient) {
                     btn.disabled = false;
                 }, 2000);
             } else {
-                alert("Erreur serveur lors de la création.");
+                showToast("Erreur serveur lors de la création client.", 'error');
                 btn.disabled = false;
                 btn.innerHTML = originalText;
             }
         } catch (error) {
             console.error(error);
-            alert("Erreur réseau.");
+            showToast("Erreur réseau.", 'error');
             btn.disabled = false;
             btn.innerHTML = originalText;
         }
@@ -360,13 +413,12 @@ const formSettings = document.getElementById('form-settings');
 
 async function loadSettings() {
     try {
-        const res = await fetch('/parametres');
-        if (!res.ok) return; // Pas encore configuré ou erreur
-
+        // [MODIF] Authenticated
+        const res = await authenticatedFetch('/parametres');
         const data = await res.json();
 
         // Remplir le formulaire
-        document.getElementById('setting-id').value = data.id;
+        document.getElementById('setting-id').value = data.id || "";
         document.getElementById('setting-nom').value = data.nom_entreprise || "";
         document.getElementById('setting-email').value = data.email_robot || "";
         document.getElementById('setting-seuil').value = data.seuil_relance || 3;
@@ -391,32 +443,47 @@ if (formSettings) {
         btn.textContent = "Sauvegarde...";
 
         try {
-            const res = await fetch('/parametres', {
-                method: 'POST', // On utilise POST pour update ici simplifé
+            // [MODIF] Authenticated
+            const res = await authenticatedFetch('/parametres', {
+                method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id, nom_entreprise, email_robot, seuil_relance })
             });
 
             if (res.ok) {
-                alert("Paramètres mis à jour !");
+                showToast("Paramètres mis à jour !", 'success');
             } else {
-                alert("Erreur lors de la sauvegarde.");
+                showToast("Erreur lors de la sauvegarde.", 'error');
             }
         } catch (e) {
             console.error(e);
-            alert("Erreur réseau");
+            showToast("Erreur réseau", 'error');
         } finally {
             btn.disabled = false;
             btn.innerHTML = originalText;
         }
     });
 }
-
-// Charger les paramètres au démarrage
-loadSettings();
+// Note: loadSettings est maintenant appelé via switchTab('settings') ou manuellement si nécessaire
 
 btnRefresh.addEventListener('click', loadRetards);
 
-// Charger au démarrage
-loadClientsIntoSelect();
-loadRetards();
+// --- 9. Toast Notifications ---
+function showToast(message, type = 'info') {
+    const container = document.getElementById('toast-container');
+    if (!container) return; // Sécurité
+
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.innerHTML = `
+        <i class="ph ${type === 'success' ? 'ph-check-circle' : type === 'error' ? 'ph-warning-circle' : 'ph-info'}"></i>
+        <span>${message}</span>
+    `;
+
+    container.appendChild(toast);
+
+    // Auto remove via CSS animation timing (3s total)
+    setTimeout(() => {
+        toast.remove();
+    }, 3000);
+}

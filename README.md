@@ -1,22 +1,38 @@
-# Projet : Robot Secrétaire
+# 🤖 Robot Secrétaire SaaS
 
-## Installation Préalable
-Ce projet nécessite **Node.js**.
-Si Node.js n'est pas installé, téléchargez-le ici : [https://nodejs.org/](https://nodejs.org/) (Version LTS recommandée).
+Une application SaaS complète pour automatiser la relance de factures impayées.
 
-## Démarrage Rapide
+## ✨ Fonctionnalités
 
-1. Ouvrez un terminal dans ce dossier.
-2. Installez les dépendances :
-   ```bash
-   npm install
-   ```
-3. Initialisez la base de données (Étape 1) :
-   ```bash
-   node init_db.js
-   ```
-   Cela va créer un fichier `compta.db` avec les tables `clients`, `factures`, et `historique`.
+- **Tableau de Bord** : Vue d'ensemble des retards et montants en jeu.
+- **Gestion Clients & Factures** : Ajout facile et suivi des statuts.
+- **Robot Automatique** : Script qui analyse les factures tous les jours et envoie des emails.
+- **Scénarios Intelligents** :
+  - *J+3* : Rappel gentil.
+  - *J+15* : Mise en demeure (Email menaçant).
+- **Multi-Utilisateurs** : Chaque entreprise a son propre espace sécurisé (isolation des données).
+- **Paramètres** : Configuration du nom d'entreprise, email d'envoi et seuils.
 
-## Structure du Projet
-- `init_db.js` : Script pour créer les tables de la base de données.
-- `package.json` : Liste des outils utilisés (sqlite3, express, nodemailer).
+## 🛠 Installation Technique
+
+### Pré-requis
+- Node.js
+- Compte Supabase (pour la base de données)
+
+### Installation
+1.  Cloner le dépôt.
+2.  `npm install`
+3.  Créer un fichier `.env` avec :
+    ```env
+    SUPABASE_URL=votre_url_supabase
+    SUPABASE_KEY=votre_cle_publique_anon
+    SUPABASE_SERVICE_ROLE_KEY=votre_cle_privee_admin
+    ETHEREAL_USER=votre_user_ethereal (pour tests)
+    ETHEREAL_PASS=votre_pass_ethereal
+    ```
+4.  Lancer le serveur : `npm start` (ou `node index.js`)
+
+## 🚀 Déploiement
+
+Prêt pour **Render** ou **Railway**.
+Le "Worker" (Robot) doit être déclenché via une tâche CRON (appel HTTP POST vers `/run-robot` ou exécution directe de `node robot.js`).

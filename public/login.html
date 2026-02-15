@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion - Robot Secrétaire</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- On a besoin de Supabase côté client pour l'auth -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+
+<body class="login-page">
+
+    <div class="login-container">
+        <div class="card login-card">
+            <div class="login-header">
+                <div class="logo">
+                    <i class="ph-fill ph-robot"></i>
+                    <span>RobotSecrétaire</span>
+                </div>
+                <h1>Bienvenue</h1>
+                <p class="subtitle">Connectez-vous pour accéder à votre espace.</p>
+            </div>
+
+            <form id="auth-form">
+                <div class="form-group">
+                    <label>Email</label>
+                    <div class="input-wrapper">
+                        <i class="ph ph-envelope"></i>
+                        <input type="email" id="email" required placeholder="vous@exemple.com">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Mot de passe</label>
+                    <div class="input-wrapper">
+                        <i class="ph ph-lock"></i>
+                        <input type="password" id="password" required placeholder="••••••••">
+                    </div>
+                </div>
+
+                <div class="form-message error" id="error-msg"></div>
+
+                <button type="submit" class="btn-primary w-full mt-4" id="btn-login">
+                    Se connecter
+                </button>
+
+                <div class="auth-separator">
+                    <span>OU</span>
+                </div>
+
+                <button type="button" class="btn-secondary-signup" id="btn-signup">
+                    <i class="ph ph-user-plus"></i> Créer un compte
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script src="auth.js"></script>
+</body>
+
+</html>

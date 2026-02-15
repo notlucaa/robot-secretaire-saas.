@@ -1,29 +1,31 @@
-const supabase = require('./supabaseClient');
-const { envoyerEmail } = require('./mailer'); // On importe notre nouveau facteur
+const { createClient } = require('@supabase/supabase-js');
+const { envoyerEmail } = require('./mailer');
+require('dotenv').config();
 
-async function lancerLeRobot() {
-    console.log("🤖 Le Robot Secrétaire se réveille...");
+// --- 0. INITIALISATION ADMIN (Bypass RLS) ---
+const supabaseUrl = process.env.SUPABASE_URL;
+// On essaie de prendre la clé "Service Role" (Admin) pour tout voir
+// Sinon on prend la clé normale (risque de ne rien voir si RLS activé)
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY;
 
-    // 0. Récupérer les paramètres du robot
-    let config = { nom_entreprise: 'Mon SaaS', email_robot: 'robot@saas.com', seuil_relance: 3 };
-    const { data: parametres, error: errorParams } = await supabase
-        .from('parametres')
-        .select('*')
-        .limit(1)
-        .single();
+if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.warn("⚠️ ATTENTION : 'SUPABASE_SERVICE_ROLE_KEY' manquante dans .env ! Le robot risque d'être aveugle (bloqué par RLS).");
+}
 
-    if (parametres) {
-        config = parametres;
-        console.log(`⚙️ Config chargée : Seuil=${config.seuil_relance}j | Email=${config.email_robot}`);
-    }
+const supabaseAdmin = createClient(supabaseUrl, supabaseKey);
+
+async function lancerLeRobot(client = null) {
+    const isGlobalMode = !client;
+    const supabase = client || supabaseAdmin;
+
+    console.log(`🤖 Le Robot Secrétaire se réveille (${isGlobalMode ? 'Mode Global Multi-Tenant' : 'Mode Utilisateur Unique'})...`);
 
     const aujourdhui = new Date();
     const dateStr = aujourdhui.toISOString().split('T')[0];
-    console.log(`📅 Date du jour : ${dateStr}`);
 
-    console.log("🔍 Recherche des factures en retard...");
-
-    // 1. On récupère les factures en retard
+    // 1. Récupération des factures
+    // Si client user (RLS) -> ne renvoie que les siennes
+    // Si client admin -> renvoie tout
     const { data: factures, error } = await supabase
         .from('factures')
         .select('*, clients(nom, email)')
@@ -31,70 +33,114 @@ async function lancerLeRobot() {
         .lt('date_limite', dateStr);
 
     if (error) {
-        console.error("❌ Erreur de lecture :", error.message);
-        return;
+        console.error("❌ Erreur lecture factures :", error.message);
+        return { success: false, error: error.message };
     }
 
-    if (factures.length === 0) {
-        console.log("✅ Aucune facture en retard aujourd'hui. Je retourne dormir.");
-        return; // Important: On arrête là s'il n'y a rien
+    if (!factures || factures.length === 0) {
+        const msg = "✅ Aucune facture en retard à traiter.";
+        console.log(msg);
+        return { success: true, message: msg };
     }
 
-    console.log(`⚠️  J'ai trouvé ${factures.length} facture(s) en retard.`);
+    console.log(`⚠️  ${factures.length} facture(s) en retard trouvée(s).`);
 
-    // 2. On analyse chaque facture
-    for (const facture of factures) {
-        // Calcul du nombre de jours de retard
-        const dateLimite = new Date(facture.date_limite);
-        const differenceTemps = aujourdhui - dateLimite;
-        // On convertit les millisecondes en jours
-        const joursRetard = Math.floor(differenceTemps / (1000 * 60 * 60 * 24));
+    // 2. Traitement (Adapté selon le mode)
 
-        console.log(`\n➡️ Facture #${facture.reference || facture.id} (${facture.clients.nom}) : ${joursRetard} jours de retard.`);
+    // On groupe toujours par user_id pour simplifier la logique
+    // En mode user unique, il n'y aura qu'une seule clé dans l'objet
+    const facturesParUser = {};
+    factures.forEach(f => {
+        // En RLS, le user_id est parfois masqué ou on l'a déjà. 
+        // Si f.user_id est vide (ce qui peut arriver selon la projection SELECT en RLS), 
+        // on assume que c'est l'user courant si on est en mode User.
+        const uid = f.user_id || 'current_user';
+        if (!facturesParUser[uid]) facturesParUser[uid] = [];
+        facturesParUser[uid].push(f);
+    });
 
-        // 3. La logique de décision (Cerveau)
-        // Seuil critique = 5 fois le seuil normal (arbitraire, ou tu peux ajouter un param 'seuil_critique')
-        const seuilCritique = config.seuil_relance * 3;
+    let emailsEnvoyes = 0;
 
-        if (joursRetard >= seuilCritique) {
-            console.log("   🚨 ACTION : Envoyer EMAIL MENAÇANT (Niveau 2)");
-            await envoyerEmail(
-                facture.clients.email,
-                `URGENT: Retard de paiement facture #${facture.reference}`,
-                `Bonjour ${facture.clients.nom},\n\nVotre facture de ${facture.montant}€ est en retard de ${joursRetard} jours.\nCeci est un dernier avertissement avant contentieux.\n\nCordialement,\nLe Robot de ${config.nom_entreprise}.`,
-                config.email_robot // On passe l'email expéditeur
-            );
-            // Enregistrer dans l'historique
-            await supabase.from('historique').insert([{
-                facture_id: facture.id,
-                type_message: 'EMAIL_MENACANT',
-                date_envoi: new Date()
-            }]);
+    for (const userId of Object.keys(facturesParUser)) {
+        const facturesUser = facturesParUser[userId];
+
+        // A. Récupérer la config
+        let config = { nom_entreprise: 'Mon SaaS', email_robot: 'robot@saas.com', seuil_relance: 3 };
+
+        try {
+            // Si on est en mode User, on lit juste "ma" config
+            // Si on est en mode Admin, on doit chercher celle du userId
+            let query = supabase.from('parametres').select('*');
+
+            if (isGlobalMode) {
+                query = query.eq('user_id', userId).single();
+            } else {
+                query = query.single();
+            }
+
+            const { data: params } = await query;
+            if (params) config = params;
+        } catch (e) {
+            console.warn(`Config défaut utilisée (Erreur: ${e.message})`);
         }
-        else if (joursRetard >= config.seuil_relance) {
-            console.log(`   🔔 ACTION : Envoyer RAPPEL GENTIL (Seuil: ${config.seuil_relance}j)`);
-            await envoyerEmail(
-                facture.clients.email,
-                `Rappel: Facture #${facture.reference} en attente`,
-                `Bonjour ${facture.clients.nom},\n\nSauf erreur de notre part, la facture de ${facture.montant}€ n'est pas réglée.\nMerci de faire le nécessaire.\n\nCordialement,\nLe Robot de ${config.nom_entreprise}.`,
-                config.email_robot
-            );
-            // Enregistrer dans l'historique
-            await supabase.from('historique').insert([{
-                facture_id: facture.id,
-                type_message: 'RAPPEL_GENTIL',
-                date_envoi: new Date()
-            }]);
-        } else {
-            console.log(`   ⏳ Pas d'action pour le moment (attente seuil ${config.seuil_relance} jours).`);
+
+        // B. Analyser
+        for (const facture of facturesUser) {
+            const dateLimite = new Date(facture.date_limite);
+            const diffTime = aujourdhui - dateLimite;
+            const joursRetard = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+
+            // Seuils
+            const seuilCritique = (config.seuil_relance || 3) * 3;
+            const seuilRelance = config.seuil_relance || 3;
+
+            if (joursRetard >= seuilCritique) {
+                await envoyerEmail(
+                    facture.clients.email,
+                    `URGENT: Retard facture #${facture.reference}`,
+                    `Bonjour ${facture.clients.nom},\n\nVotre facture de ${facture.montant}€ a ${joursRetard} jours de retard.\nDernier avertissement avant contentieux.\n\n${config.nom_entreprise}.`,
+                    config.email_robot
+                );
+
+                // Enregistrement historique
+                // En mode User, supabase.auth.user() est déjà lié, on n'a pas besoin de forcer user_id si RLS est bien fait
+                // Mais pour être sûr :
+                const histPayload = {
+                    facture_id: facture.id,
+                    type_message: 'EMAIL_MENACANT',
+                    date_envoi: new Date()
+                };
+                // En mode Global (Admin), il FAUT spécifier le user_id
+                if (isGlobalMode) histPayload.user_id = userId;
+
+                await supabase.from('historique').insert([histPayload]);
+                emailsEnvoyes++;
+            }
+            else if (joursRetard >= seuilRelance) {
+                await envoyerEmail(
+                    facture.clients.email,
+                    `Rappel: Facture #${facture.reference}`,
+                    `Bonjour ${facture.clients.nom},\n\nSauf erreur, facture de ${facture.montant}€ impayée.\nMerci de régulariser.\n\n${config.nom_entreprise}.`,
+                    config.email_robot
+                );
+                const histPayload = {
+                    facture_id: facture.id,
+                    type_message: 'RAPPEL_GENTIL',
+                    date_envoi: new Date()
+                };
+                if (isGlobalMode) histPayload.user_id = userId;
+
+                await supabase.from('historique').insert([histPayload]);
+                emailsEnvoyes++;
+            }
         }
     }
+
+    return { success: true, message: `${emailsEnvoyes} email(s) de relance envoyé(s).` };
 }
 
-// Si on lance ce fichier directement (node robot.js), on exécute la fonction
+// Export / Run
 if (require.main === module) {
     lancerLeRobot();
 }
-
-// Sinon, on l'exporte pour que index.js puisse l'utiliser
 module.exports = { lancerLeRobot };
