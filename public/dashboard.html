@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Robot Secrétaire - Tableau de bord</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Icônes (Phosphor Icons pour un look pro) -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Sidebar (Menu Latéral) -->
+        <aside class="sidebar">
+            <div class="logo">
+                <i class="ph-fill ph-robot"></i>
+                <span>RobotSecrétaire</span>
+            </div>
+
+            <nav class="nav-menu">
+                <a href="#" id="nav-dashboard" class="nav-item active" onclick="switchTab('dashboard')">
+                    <i class="ph ph-squares-four"></i>
+                    Tableau de bord
+                </a>
+                <a href="#" id="nav-history" class="nav-item" onclick="switchTab('history')">
+                    <i class="ph ph-clock-counter-clockwise"></i>
+                    Historique
+                </a>
+                <a href="#" id="nav-clients" class="nav-item" onclick="switchTab('clients')">
+                    <i class="ph ph-users"></i>
+                    Clients
+                </a>
+                <a href="#" id="nav-settings" class="nav-item" onclick="switchTab('settings')">
+                    <i class="ph ph-gear"></i>
+                    Paramètres
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="avatar">U</div>
+                    <div class="user-details">
+                        <span class="name">Utilisateur</span>
+                        <span class="role">Chargement...</span>
+                    </div>
+                    <button id="btn-logout" class="btn-logout" title="Déconnexion">
+                        <i class="ph ph-sign-out"></i>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Contenu Principal -->
+        <main class="main-content">
+            <!-- Barre du haut -->
+            <header class="top-bar">
+                <div class="search-bar">
+                    <i class="ph ph-magnifying-glass"></i>
+                    <input type="text" id="search-input" placeholder="Rechercher..." onkeyup="filterTable()">
+                </div>
+
+                <div class="actions">
+                    <button id="theme-toggle" class="icon-btn" title="Changer de thème">
+                        <i class="ph ph-moon"></i>
+                    </button>
+                    <div class="notification-container">
+                        <button class="icon-btn" id="btn-notif" title="Notifications">
+                            <i class="ph ph-bell"></i>
+                            <span class="badge-dot"></span>
+                        </button>
+                        <div class="notification-dropdown" id="notif-dropdown">
+                            <h4>Notifications</h4>
+                            <div class="notif-item">
+                                <strong>Robot lancé</strong>
+                                <span class="notif-time">Il y a 2 min</span>
+                            </div>
+                            <div class="notif-item">
+                                <strong>Nouveau paiement reçu (1500€)</strong>
+                                <span class="notif-time">Il y a 2h</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- VUE DASHBOARD -->
+            <div id="view-dashboard" class="section-view active">
+                <div class="dashboard-content">
+
+                    <!-- Section 1: Stats Cards -->
+                    <section class="stats-row">
+                        <!-- Carte 1 : Retards (Action requise) -->
+                        <div class="stat-card accent-danger">
+                            <div class="stat-icon"><i class="ph ph-warning-circle"></i></div>
+                            <div class="stat-info">
+                                <h3>Factures en Retard</h3>
+                                <div class="value" id="count-retards">0</div>
+                                <span class="trend down">+2 depuis hier</span>
+                            </div>
+                        </div>
+
+                        <!-- Carte 2 : Montant Total (Calculé en JS) -->
+                        <div class="stat-card accent-primary">
+                            <div class="stat-icon"><i class="ph ph-money"></i></div>
+                            <div class="stat-info">
+                                <h3>Montant Est. Retard</h3>
+                                <div class="value" id="total-amount">0 €</div>
+                                <span class="trend up">Impact trésorerie</span>
+                            </div>
+                        </div>
+
+                        <!-- Carte 3 : Action Robot -->
+                        <div class="stat-card action-card">
+                            <div class="stat-info">
+                                <h3>Robot Automatique</h3>
+                                <p>Dernier scan : <span id="last-scan">À l'instant</span></p>
+                            </div>
+                            <button id="btn-run-robot" class="btn-glow">
+                                <i class="ph ph-rocket-launch"></i>
+                                Lancer l'analyse
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- Section 2: Split View (Tableau & Formulaire) -->
+                    <section class="content-split">
+
+                        <!-- Colonne Gauche : Tableau -->
+                        <div class="card table-card">
+                            <div class="card-header">
+                                <h2>Mauvais Payeurs</h2>
+                                <div class="card-actions">
+                                    <button id="btn-refresh" class="btn-ghost" title="Actualiser"><i
+                                            class="ph ph-arrows-clockwise"></i></button>
+                                </div>
+                            </div>
+                            <div class="table-container">
+                                <table id="table-retards">
+                                    <thead>
+                                        <tr>
+                                            <th>Client</th>
+                                            <th>Montant</th>
+                                            <th>Échéance</th>
+                                            <th>Retard</th>
+                                            <th>Statut</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr class="empty-message">
+                                            <td colspan="5">Chargement...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Colonne Droite : Ajout Rapide -->
+                        <div class="card form-card">
+                            <div class="card-header">
+                                <h2>⚡ Ajout Rapide</h2>
+                            </div>
+                            <form id="form-facture">
+                                <div class="form-group">
+                                    <label for="select-client">Client</label>
+                                    <div class="input-wrapper">
+                                        <i class="ph ph-user"></i>
+                                        <select id="select-client" required title="Choisir un client">
+                                            <option value="" disabled selected>Chargement...</option>
+                                        </select>
+                                        <i class="ph ph-caret-down"></i>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="input-montant">Montant (€)</label>
+                                    <div class="input-wrapper">
+                                        <i class="ph ph-currency-eur"></i>
+                                        <input type="number" id="input-montant" placeholder="0.00" required
+                                            title="Montant">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="input-date">Échéance</label>
+                                    <div class="input-wrapper">
+                                        <i class="ph ph-calendar"></i>
+                                        <input type="date" id="input-date" required title="Date limite">
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn-primary w-full">
+                                    <i class="ph ph-plus-circle icon-plus"></i>
+                                    Ajouter Facture
+                                </button>
+                            </form>
+                        </div>
+
+                    </section>
+                </div>
+            </div>
+
+            <!-- VUE CLIENTS -->
+            <div id="view-clients" class="section-view">
+                <section class="content-split">
+                    <!-- Colonne Gauche : Table Clients -->
+                    <div class="card table-card">
+                        <div class="card-header">
+                            <h2>👥 Base Clients</h2>
+                            <button class="btn-ghost" onclick="loadClients()" title="Rafraîchir"
+                                aria-label="Rafraîchir"><i class="ph ph-arrows-clockwise"></i></button>
+                        </div>
+                        <div class="table-container">
+                            <table id="table-clients">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Nom</th>
+                                        <th>Email</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="clients-body">
+                                    <tr>
+                                        <td colspan="4">Chargement...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Colonne Droite : Formulaire Nouveau Client -->
+                    <div class="card form-card">
+                        <div class="card-header">
+                            <h2>➕ Nouveau Client</h2>
+                        </div>
+                        <form id="form-client">
+                            <div class="form-group">
+                                <label for="client-nom">Nom / Entreprise</label>
+                                <div class="input-wrapper">
+                                    <i class="ph ph-buildings"></i>
+                                    <input type="text" id="client-nom" required placeholder="Ex: Entreprise SPA"
+                                        title="Nom du client">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="client-email">Email Contact</label>
+                                <div class="input-wrapper">
+                                    <i class="ph ph-at"></i>
+                                    <input type="email" id="client-email" required placeholder="contact@example.com"
+                                        title="Email du client">
+                                </div>
+                            </div>
+                            <button type="submit" class="btn-primary w-full">
+                                <i class="ph ph-user-plus"></i>
+                                Créer Client
+                            </button>
+                        </form>
+                    </div>
+                </section>
+            </div>
+
+            <!-- VUE HISTORIQUE -->
+            <div id="view-history" class="section-view">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>📜 Journal d'activité du Robot</h2>
+                        <button class="btn-ghost" onclick="loadHistory()" title="Rafraîchir" aria-label="Rafraîchir"><i
+                                class="ph ph-arrows-clockwise"></i></button>
+                    </div>
+                    <div class="table-container">
+                        <table id="table-history">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Client</th>
+                                    <th>Action</th>
+                                    <th>Facture Concernée</th>
+                                </tr>
+                            </thead>
+                            <tbody id="history-body">
+                                <tr>
+                                    <td colspan="4">Chargement...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VUE PARAMETRES -->
+            <div id="view-settings" class="section-view">
+                <div class="card settings-card">
+                    <div class="card-header">
+                        <h2>⚙️ Paramètres de l'application</h2>
+                    </div>
+                    <form id="form-settings">
+                        <!-- ID caché pour la mise à jour -->
+                        <input type="hidden" id="setting-id">
+
+                        <div class="form-group">
+                            <label>Nom de l'entreprise</label>
+                            <div class="input-wrapper">
+                                <i class="ph ph-buildings"></i>
+                                <input type="text" id="setting-nom" placeholder="Mon Super SaaS" title="Nom Entreprise">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>Email d'envoi du robot</label>
+                            <div class="input-wrapper">
+                                <i class="ph ph-envelope"></i>
+                                <input type="email" id="setting-email" placeholder="robot@saas-recouvrement.com"
+                                    title="Email Robot">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>Seuil de relance (jours)</label>
+                            <div class="input-wrapper">
+                                <i class="ph ph-timer"></i>
+                                <input type="number" id="setting-seuil" value="3" title="Seuil Relance">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-primary w-full">
+                            <i class="ph ph-floppy-disk"></i>
+                            Sauvegarder les Paramètres
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div class="toast-container" id="toast-container"></div>
+    <script src="app.js"></script>
+</body>
+
+</html>

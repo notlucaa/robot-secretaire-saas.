@@ -20,7 +20,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const { data: { session } } = await supabase.auth.getSession();
     if (session) {
         // Déjà connecté -> Hop on va sur l'app
-        window.location.href = '/index.html';
+        window.location.href = '/dashboard.html';
         return;
     }
 
@@ -33,6 +33,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const msgElement = document.getElementById('error-msg');
 
     function showMessage(msg, type = 'error') {
+        if (!msgElement) return;
         msgElement.textContent = msg;
         msgElement.style.display = 'block';
 
@@ -42,70 +43,74 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- LOGIN ---
-    authForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        msgElement.style.display = 'none';
-        btnLogin.disabled = true;
-        btnLogin.textContent = "Connexion...";
+    if (authForm) {
+        authForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            msgElement.style.display = 'none';
+            btnLogin.disabled = true;
+            btnLogin.textContent = "Connexion...";
 
-        const email = emailInput.value;
-        const password = passwordInput.value;
+            const email = emailInput.value;
+            const password = passwordInput.value;
 
-        const { data, error } = await supabase.auth.signInWithPassword({
-            email,
-            password
+            const { data, error } = await supabase.auth.signInWithPassword({
+                email,
+                password
+            });
+
+            if (error) {
+                showMessage("Erreur : " + error.message, 'error');
+                btnLogin.disabled = false;
+                btnLogin.textContent = "Se connecter";
+            } else {
+                // Succès
+                window.location.href = '/dashboard.html';
+            }
         });
-
-        if (error) {
-            showMessage("Erreur : " + error.message, 'error');
-            btnLogin.disabled = false;
-            btnLogin.textContent = "Se connecter";
-        } else {
-            // Succès
-            window.location.href = '/index.html';
-        }
-    });
+    }
 
     // --- SIGN UP ---
-    btnSignup.addEventListener('click', async () => {
-        const email = emailInput.value;
-        const password = passwordInput.value;
+    if (btnSignup) {
+        btnSignup.addEventListener('click', async () => {
+            const email = emailInput.value;
+            const password = passwordInput.value;
 
-        if (!email || !password) {
-            showMessage("Merci de remplir l'email et le mot de passe pour créer un compte.", 'error');
-            return;
-        }
+            if (!email || !password) {
+                showMessage("Merci de remplir l'email et le mot de passe pour créer un compte.", 'error');
+                return;
+            }
 
-        if (password.length < 6) {
-            showMessage("Le mot de passe doit faire au moins 6 caractères.", 'error');
-            return;
-        }
+            if (password.length < 6) {
+                showMessage("Le mot de passe doit faire au moins 6 caractères.", 'error');
+                return;
+            }
 
-        msgElement.style.display = 'none'; // Reset before trying
-        btnSignup.disabled = true;
-        btnSignup.textContent = "Création...";
+            msgElement.style.display = 'none'; // Reset before trying
+            btnSignup.disabled = true;
+            btnSignup.textContent = "Création...";
 
-        const { data, error } = await supabase.auth.signUp({
-            email,
-            password
-        });
+            const { data, error } = await supabase.auth.signUp({
+                email,
+                password
+            });
 
-        if (error) {
-            showMessage("Erreur inscription : " + error.message, 'error');
-            btnSignup.disabled = false;
-            btnSignup.textContent = "Créer un compte";
-        } else {
-            showMessage("Compte créé ! Vérifiez vos emails et connectez-vous.", 'success');
-
-            if (data.session) {
-                // Auto-redirect if session is active
-                setTimeout(() => {
-                    window.location.href = '/index.html';
-                }, 2000);
-            } else {
+            if (error) {
+                showMessage("Erreur inscription : " + error.message, 'error');
                 btnSignup.disabled = false;
                 btnSignup.textContent = "Créer un compte";
+            } else {
+                showMessage("Compte créé ! Vérifiez vos emails et connectez-vous.", 'success');
+
+                if (data.session) {
+                    // Auto-redirect if session is active
+                    setTimeout(() => {
+                        window.location.href = '/dashboard.html';
+                    }, 2000);
+                } else {
+                    btnSignup.disabled = false;
+                    btnSignup.textContent = "Créer un compte";
+                }
             }
-        }
-    });
+        });
+    }
 });
