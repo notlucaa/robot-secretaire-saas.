@@ -89,24 +89,26 @@ document.addEventListener('DOMContentLoaded', async () => {
             btnSignup.disabled = true;
             btnSignup.textContent = "Création...";
 
-            const { data, error } = await supabase.auth.signUp({
-                email,
-                password
-            });
+            try {
+                const { data, error } = await supabase.auth.signUp({
+                    email,
+                    password
+                });
 
-            if (error) {
-                showMessage("Erreur inscription : " + error.message, 'error');
-                btnSignup.disabled = false;
-                btnSignup.textContent = "Créer un compte";
-            } else {
-                showMessage("Compte créé ! Vérifiez vos emails et connectez-vous.", 'success');
-
-                if (data.session) {
-                    // Auto-redirect if session is active
-                    setTimeout(() => {
-                        window.location.href = '/dashboard.html';
-                    }, 2000);
+                if (error) {
+                    showMessage("Erreur inscription : " + error.message, 'error');
                 } else {
+                    // Succès - On demande de vérifier l'email
+                    showMessage("✅ Compte créé ! Vérifiez votre boîte mail (et les spams) pour activer votre compte.", 'success');
+                    btnSignup.textContent = "Vérifiez vos emails";
+                    return; // On laisse le bouton désactivé pour éviter le double-clic
+                }
+            } catch (err) {
+                console.error(err);
+                showMessage("Erreur réseau ou timeout SMTP.", 'error');
+            } finally {
+                // Si ça a échoué (et qu'on n'a pas return plus haut), on réactive le bouton
+                if (btnSignup.textContent !== "Vérifiez vos emails") {
                     btnSignup.disabled = false;
                     btnSignup.textContent = "Créer un compte";
                 }
