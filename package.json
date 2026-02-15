@@ -1,0 +1,19 @@
+{
+    "name": "robot-secretaire",
+    "version": "1.0.0",
+    "description": "Un assistant pour gérer les factures impayées.",
+    "main": "index.js",
+    "scripts": {
+        "start": "node index.js"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "dependencies": {
+        "@supabase/supabase-js": "^2.39.0",
+        "axios": "^1.13.5",
+        "dotenv": "^16.6.1",
+        "express": "^4.18.3",
+        "nodemailer": "^6.9.10"
+    }
+}
